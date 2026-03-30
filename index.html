@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignalWire — Browser Calls</title>
+
+  <!-- SignalWire JS SDK v1 (v2 API) -->
+  <script src="https://unpkg.com/@signalwire/js@^1"></script>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ── Design tokens ─────────────────────────────────────────── */
+    :root {
+      --bg:        #0a0d0f;
+      --surface:   #111518;
+      --card:      #161b1f;
+      --border:    #1f2830;
+      --accent:    #00e5a0;
+      --accent-dim:#007a55;
+      --danger:    #ff4d6a;
+      --warn:      #ffb347;
+      --text:      #d8e4ec;
+      --muted:     #4a6070;
+      --mono:      'IBM Plex Mono', monospace;
+      --sans:      'IBM Plex Sans', sans-serif;
+    }
+
+    /* ── Reset ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Scanline texture ───────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,229,160,0.012) 2px,
+        rgba(0,229,160,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────── */
+    header {
+      width: 100%;
+      max-width: 760px;
+      padding: 36px 24px 0;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .logo-mark {
+      width: 38px; height: 38px;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .logo-mark svg { width: 20px; height: 20px; fill: var(--accent); }
+    header h1 {
+      font-family: var(--mono);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .08em;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+    header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Status pill ─────────────────────────────────────────────── */
+    .status-bar {
+      width: 100%;
+      max-width: 760px;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted);
+      transition: background .3s, box-shadow .3s;
+      flex-shrink: 0;
+    }
+    .dot.online  { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .dot.ringing { background: var(--warn);   box-shadow: 0 0 8px var(--warn); animation: pulse .8s infinite alternate; }
+    .dot.busy    { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+    @keyframes pulse { from { opacity: 1; } to { opacity: .3; } }
+
+    /* ── Main layout ─────────────────────────────────────────────── */
+    main {
+      width: 100%;
+      max-width: 760px;
+      padding: 0 24px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* ── Card ────────────────────────────────────────────────────── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .card-title {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+
+    /* ── Connect section ─────────────────────────────────────────── */
+    .connect-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 520px) { .connect-grid { grid-template-columns: 1fr; } }
+
+    /* ── Form elements ───────────────────────────────────────────── */
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      font-family: var(--mono);
+      margin-bottom: 6px;
+    }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color .2s;
+    }
+    input:focus { border-color: var(--accent); }
+
+    /* ── Buttons ─────────────────────────────────────────────────── */
+    .btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      border: none; border-radius: 8px; cursor: pointer;
+      font-family: var(--mono); font-weight: 700; font-size: 12px;
+      letter-spacing: .06em; text-transform: uppercase;
+      padding: 11px 20px;
+      transition: opacity .2s, transform .1s, box-shadow .2s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+    .btn-primary  { background: var(--accent); color: #000; }
+    .btn-danger   { background: var(--danger); color: #fff; }
+    .btn-outline  { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+    .btn-muted    { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+    .btn-primary:hover:not(:disabled)  { box-shadow: 0 0 16px rgba(0,229,160,.35); }
+    .btn-danger:hover:not(:disabled)   { box-shadow: 0 0 16px rgba(255,77,106,.35); }
+    .btn-outline:hover:not(:disabled)  { background: rgba(0,229,160,.08); }
+
+    /* ── Dial pad ────────────────────────────────────────────────── */
+    .dialpad-input-row {
+      display: flex; gap: 8px; margin-bottom: 14px;
+    }
+    .dialpad-input-row input { flex: 1; font-size: 20px; letter-spacing: .1em; }
+    .dialpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .key {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 18px;
+      font-weight: 600;
+      padding: 14px 10px 10px;
+      cursor: pointer;
+      text-align: center;
+      line-height: 1;
+      transition: background .15s, border-color .15s;
+      user-select: none;
+    }
+    .key sub { display: block; font-size: 8px; color: var(--muted); margin-top: 2px; }
+    .key:hover  { background: #1c2530; border-color: var(--accent); }
+    .key:active { background: rgba(0,229,160,.12); }
+
+    /* ── Call action buttons ─────────────────────────────────────── */
+    .call-actions { display: flex; gap: 10px; margin-top: 14px; }
+    .call-actions .btn { flex: 1; padding: 14px; font-size: 13px; }
+
+    /* ── Inbound banner ──────────────────────────────────────────── */
+    #inbound-banner {
+      display: none;
+      border: 1px solid var(--warn);
+      background: rgba(255,179,71,.06);
+      border-radius: 12px;
+      padding: 20px 24px;
+      animation: fadeIn .3s ease;
+    }
+    #inbound-banner.active { display: block; }
+    .inbound-header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 16px;
+    }
+    .ring-icon {
+      width: 40px; height: 40px; border-radius: 50%;
+      background: rgba(255,179,71,.15);
+      border: 1px solid var(--warn);
+      display: flex; align-items: center; justify-content: center;
+      animation: pulse .8s infinite alternate;
+      flex-shrink: 0;
+    }
+    .inbound-from { font-family: var(--mono); font-size: 14px; }
+    .inbound-from span { color: var(--warn); font-weight: 700; }
+    .inbound-actions { display: flex; gap: 10px; }
+    .inbound-actions .btn { flex: 1; }
+
+    /* ── Active call card ────────────────────────────────────────── */
+    #active-call {
+      display: none;
+      border: 1px solid var(--accent-dim);
+      background: rgba(0,229,160,.04);
+      border-radius: 12px;
+      padding: 20px 24px;
+    }
+    #active-call.active { display: block; }
+    .call-header {
+      display: flex; align-items: center; gap: 12px; margin-bottom: 14px;
+    }
+    .call-avatar {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(0,229,160,.12);
+      border: 1px solid var(--accent-dim);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+    }
+    .call-meta { flex: 1; }
+    .call-peer { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+    .call-timer { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-top: 2px; }
+    .call-controls { display: flex; gap: 8px; }
+
+    /* ── Log ─────────────────────────────────────────────────────── */
+    .log-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      height: 180px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.7;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .log-line { display: flex; gap: 10px; }
+    .log-ts  { color: var(--muted); flex-shrink: 0; }
+    .log-ev  { color: var(--accent); }
+    .log-ev.error { color: var(--danger); }
+    .log-ev.warn  { color: var(--warn); }
+    .log-ev.info  { color: var(--text); }
+
+    /* ── JWT badge ───────────────────────────────────────────────── */
+    .jwt-meta {
+      display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px;
+    }
+    .badge {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 6px; padding: 4px 10px;
+      font-family: var(--mono); font-size: 10px; color: var(--muted);
+    }
+    .badge strong { color: var(--text); }
+
+    /* ── Utils ───────────────────────────────────────────────────── */
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+    .row { display: flex; gap: 10px; align-items: flex-end; }
+    .row > * { flex: 1; }
+    .row .btn { flex: 0 0 auto; }
+  </style>
+</head>
+
+<body>
+  <!-- ── Header ── -->
+  <header>
+    <div class="logo-mark">
+      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
+    </div>
+    <div>
+      <h1>SignalWire Browser Calls</h1>
+      <p>V2 SDK · Inbound &amp; Outbound · WebRTC</p>
+    </div>
+  </header>
+
+  <!-- ── Status bar ── -->
+  <div class="status-bar">
+    <div id="dot" class="dot"></div>
+    <span id="status-text">disconnected — click Connect to start</span>
+  </div>
+
+  <!-- ── Main ── -->
+  <main>
+
+    <!-- ── Inbound call banner ── -->
+    <div id="inbound-banner">
+      <div class="inbound-header">
+        <div class="ring-icon">📞</div>
+        <div>
+          <div class="inbound-from">Incoming call from <span id="caller-id">unknown</span></div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;font-family:var(--mono)">WebRTC · Verto endpoint</div>
+        </div>
+      </div>
+      <div class="inbound-actions">
+        <button class="btn btn-primary" onclick="answerCall()">✓ Answer</button>
+        <button class="btn btn-danger" onclick="rejectCall()">✗ Decline</button>
+      </div>
+    </div>
+
+    <!-- ── Active call banner ── -->
+    <div id="active-call">
+      <div class="call-header">
+        <div class="call-avatar">📡</div>
+        <div class="call-meta">
+          <div class="call-peer" id="active-peer">—</div>
+          <div class="call-timer" id="timer">00:00</div>
+        </div>
+      </div>
+      <div class="call-controls">
+        <button class="btn btn-muted" id="btn-mute" onclick="toggleMute()">🎙 Mute</button>
+        <button class="btn btn-muted" id="btn-hold" onclick="toggleHold()">⏸ Hold</button>
+        <button class="btn btn-danger" onclick="hangup()">✕ Hang Up</button>
+      </div>
+    </div>
+
+    <!-- ── Connect card ── -->
+    <div class="card">
+      <div class="card-title">// 01 · Connection</div>
+      <div class="connect-grid">
+        <div>
+          <label>Resource name</label>
+          <input id="resource" type="text" placeholder="browser-client" />
+        </div>
+        <div>
+          <label>Token lifetime (min)</label>
+          <input id="expires" type="number" value="60" min="5" max="1440" />
+        </div>
+      </div>
+      <div class="jwt-meta" id="jwt-meta" style="display:none">
+        <span class="badge">resource: <strong id="meta-resource">—</strong></span>
+        <span class="badge">expires: <strong id="meta-expires">—</strong> min</span>
+        <span class="badge">project: <strong id="meta-project">—</strong></span>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap">
+        <button class="btn btn-primary" id="btn-connect" onclick="connect()">⚡ Connect</button>
+        <button class="btn btn-danger"  id="btn-disconnect" onclick="disconnect()" disabled>✕ Disconnect</button>
+        <button class="btn btn-outline" id="btn-refresh" onclick="refreshToken()" disabled>↺ Refresh JWT</button>
+      </div>
+    </div>
+
+    <!-- ── Dial card ── -->
+    <div class="card">
+      <div class="card-title">// 02 · Outbound Call</div>
+      <div class="dialpad-input-row">
+        <input id="destination" type="text" placeholder="+1 555 000 0000 or resource" />
+      </div>
+      <div class="dialpad">
+        <button class="key" onclick="dialKey('1')">1<sub>&nbsp;</sub></button>
+        <button class="key" onclick="dialKey('2')">2<sub>ABC</sub></button>
+        <button class="key" onclick="dialKey('3')">3<sub>DEF</sub></button>
+        <button class="key" onclick="dialKey('4')">4<sub>GHI</sub></button>
+        <button class="key" onclick="dialKey('5')">5<sub>JKL</sub></button>
+        <button class="key" onclick="dialKey('6')">6<sub>MNO</sub></button>
+        <button class="key" onclick="dialKey('7')">7<sub>PQRS</sub></button>
+        <button class="key" onclick="dialKey('8')">8<sub>TUV</sub></button>
+        <button class="key" onclick="dialKey('9')">9<sub>WXYZ</sub></button>
+        <button class="key" onclick="dialKey('*')">*<sub>&nbsp;</sub></button>
+        <button class="key" onclick="dialKey('0')">0<sub>+</sub></button>
+        <button class="key" onclick="dialKey('#')">#<sub>&nbsp;</sub></button>
+      </div>
+      <div class="call-actions">
+        <button class="btn btn-primary" id="btn-call" onclick="makeCall()" disabled>📞 Call</button>
+        <button class="btn btn-muted"   onclick="clearDial()">⌫ Clear</button>
+      </div>
+    </div>
+
+    <!-- ── Log card ── -->
+    <div class="card">
+      <div class="card-title">// 03 · Event Log
+        <button class="btn btn-muted" onclick="clearLog()" style="float:right;padding:2px 8px;font-size:10px">clear</button>
+      </div>
+      <div class="log-box" id="log"></div>
+    </div>
+
+  </main>
+
+  <script>
+  /* ═══════════════════════════════════════════════════════════════
+     State
+  ═══════════════════════════════════════════════════════════════ */
+  let client       = null;
+  let activeCall   = null;
+  let inboundCall  = null;
+  let timerHandle  = null;
+  let timerSec     = 0;
+  let refreshToken = null;   // stored refresh token
+  let muted        = false;
+  let onHold       = false;
+
+  /* ═══════════════════════════════════════════════════════════════
+     Helpers
+  ═══════════════════════════════════════════════════════════════ */
+  function log(msg, kind = 'ev') {
+    const box  = document.getElementById('log');
+    const now  = new Date().toLocaleTimeString('en-GB', { hour12: false });
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `<span class="log-ts">${now}</span><span class="log-ev ${kind}">${msg}</span>`;
+    box.appendChild(line);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function setStatus(text, state) {
+    document.getElementById('status-text').textContent = text;
+    const dot = document.getElementById('dot');
+    dot.className = 'dot' + (state ? ' ' + state : '');
+  }
+
+  function clearLog() { document.getElementById('log').innerHTML = ''; }
+
+  function startTimer() {
+    timerSec = 0;
+    clearInterval(timerHandle);
+    timerHandle = setInterval(() => {
+      timerSec++;
+      const m = String(Math.floor(timerSec / 60)).padStart(2, '0');
+      const s = String(timerSec % 60).padStart(2, '0');
+      document.getElementById('timer').textContent = `${m}:${s}`;
+    }, 1000);
+  }
+
+  function stopTimer() {
+    clearInterval(timerHandle);
+    document.getElementById('timer').textContent = '00:00';
+  }
+
+  function showActiveCall(peer) {
+    document.getElementById('active-peer').textContent = peer;
+    document.getElementById('active-call').classList.add('active');
+    startTimer();
+    setStatus(`on call · ${peer}`, 'busy');
+  }
+
+  function hideActiveCall() {
+    document.getElementById('active-call').classList.remove('active');
+    stopTimer();
+  }
+
+  function showInbound(callerId) {
+    document.getElementById('caller-id').textContent = callerId || 'unknown';
+    document.getElementById('inbound-banner').classList.add('active');
+    setStatus(`incoming call from ${callerId}`, 'ringing');
+  }
+
+  function hideInbound() {
+    document.getElementById('inbound-banner').classList.remove('active');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     JWT  (talks to our Flask backend)
+  ═══════════════════════════════════════════════════════════════ */
+  async function fetchJWT(resource, expiresIn) {
+    const resp = await fetch('/api/jwt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resource, expires_in: parseInt(expiresIn) }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error || 'JWT creation failed');
+    }
+    return resp.json();
+  }
+
+  async function refreshToken_api(token) {
+    const resp = await fetch('/api/jwt/refresh', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: token }),
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error || 'JWT refresh failed');
+    }
+    return resp.json();
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Connect / disconnect
+  ═══════════════════════════════════════════════════════════════ */
+  async function connect() {
+    const resource  = document.getElementById('resource').value.trim() || 'browser-client';
+    const expiresIn = document.getElementById('expires').value || 60;
+
+    log(`requesting JWT for resource="${resource}"…`, 'info');
+
+    let jwt_token, projectId, meta_expires;
+    try {
+      const data   = await fetchJWT(resource, expiresIn);
+      jwt_token    = data.jwt_token;
+      refreshToken = data.refresh_token;
+      projectId    = data.project_id;
+      meta_expires = expiresIn;
+
+      // Update badge
+      document.getElementById('meta-resource').textContent = resource;
+      document.getElementById('meta-expires').textContent  = expiresIn;
+      document.getElementById('meta-project').textContent  = projectId.slice(0, 8) + '…';
+      document.getElementById('jwt-meta').style.display    = 'flex';
+      log('JWT created ✓', 'ev');
+    } catch (e) {
+      log(`JWT error: ${e.message}`, 'error');
+      return;
+    }
+
+    // Build Relay client
+    client = new Relay({ project: projectId, token: jwt_token });
+
+    client.on('signalwire.ready', () => {
+      log('relay connected ✓', 'ev');
+      setStatus(`connected · ${resource}`, 'online');
+      document.getElementById('btn-connect').disabled    = true;
+      document.getElementById('btn-disconnect').disabled = false;
+      document.getElementById('btn-refresh').disabled    = false;
+      document.getElementById('btn-call').disabled       = false;
+    });
+
+    client.on('signalwire.error', (e) => {
+      log(`relay error: ${JSON.stringify(e)}`, 'error');
+      setStatus('error', '');
+    });
+
+    // Token refresh event from SDK
+    client.on('signalwire.refreshToken', async (token) => {
+      log('SDK requested token refresh…', 'warn');
+      try {
+        const data   = await refreshToken_api(refreshToken);
+        refreshToken = data.refresh_token;
+        client.updateToken(data.jwt_token);
+        log('token refreshed ✓', 'ev');
+      } catch (e) {
+        log(`refresh failed: ${e.message}`, 'error');
+      }
+    });
+
+    // Inbound calls
+    client.on('signalwire.notification', (notification) => {
+      if (notification.type === 'callUpdate') {
+        const call = notification.call;
+        if (call.direction === 'inbound' && call.state === 'ringing') {
+          inboundCall = call;
+          showInbound(call.from);
+          log(`inbound call from ${call.from}`, 'warn');
+          setupCallEvents(call);
+        }
+      }
+    });
+
+    try {
+      await client.connect();
+    } catch (e) {
+      log(`connect failed: ${e.message}`, 'error');
+    }
+  }
+
+  function disconnect() {
+    if (activeCall) { activeCall.hangup(); activeCall = null; }
+    if (client)     { client.disconnect(); client = null; }
+    setStatus('disconnected', '');
+    log('disconnected', 'info');
+    hideActiveCall();
+    hideInbound();
+    document.getElementById('btn-connect').disabled    = false;
+    document.getElementById('btn-disconnect').disabled = true;
+    document.getElementById('btn-refresh').disabled    = true;
+    document.getElementById('btn-call').disabled       = true;
+    document.getElementById('jwt-meta').style.display  = 'none';
+  }
+
+  async function refreshToken() {
+    if (!refreshToken) return log('no refresh token stored', 'error');
+    try {
+      const data   = await refreshToken_api(refreshToken);
+      refreshToken = data.refresh_token;
+      client.updateToken(data.jwt_token);
+      log('JWT manually refreshed ✓', 'ev');
+    } catch (e) {
+      log(`refresh failed: ${e.message}`, 'error');
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Outbound call
+  ═══════════════════════════════════════════════════════════════ */
+  async function makeCall() {
+    const dest = document.getElementById('destination').value.trim();
+    if (!dest) return log('enter a destination first', 'warn');
+    if (!client) return log('not connected', 'error');
+
+    log(`dialing ${dest}…`, 'info');
+    try {
+      const call = await client.newCall({
+        destinationNumber: dest,
+        callerNumber:       document.getElementById('resource').value.trim() || 'browser-client',
+      });
+      activeCall = call;
+      setupCallEvents(call);
+    } catch (e) {
+      log(`call failed: ${e.message}`, 'error');
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Call event handlers
+  ═══════════════════════════════════════════════════════════════ */
+  function setupCallEvents(call) {
+    call.on('call.state', (params) => {
+      log(`call state → ${params.call.state}`, 'ev');
+      const state = params.call.state;
+      if (state === 'active') {
+        showActiveCall(call.direction === 'inbound' ? call.from : call.destinationNumber);
+        hideInbound();
+      }
+      if (['hangup', 'destroy', 'purge'].includes(state)) {
+        hideActiveCall();
+        hideInbound();
+        activeCall  = null;
+        inboundCall = null;
+        setStatus(`connected · ${document.getElementById('resource').value || 'browser-client'}`, 'online');
+        log('call ended', 'info');
+      }
+    });
+
+    call.on('call.hangup', () => {
+      hideActiveCall();
+      hideInbound();
+      activeCall  = null;
+      inboundCall = null;
+      setStatus(`connected · ${document.getElementById('resource').value || 'browser-client'}`, 'online');
+      log('call ended (hangup)', 'info');
+    });
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Inbound actions
+  ═══════════════════════════════════════════════════════════════ */
+  async function answerCall() {
+    if (!inboundCall) return;
+    try {
+      await inboundCall.answer();
+      activeCall = inboundCall;
+      log('answered call ✓', 'ev');
+    } catch (e) { log(`answer failed: ${e.message}`, 'error'); }
+  }
+
+  function rejectCall() {
+    if (!inboundCall) return;
+    inboundCall.hangup();
+    inboundCall = null;
+    hideInbound();
+    log('call rejected', 'warn');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     In-call controls
+  ═══════════════════════════════════════════════════════════════ */
+  function hangup() {
+    if (!activeCall) return;
+    activeCall.hangup();
+  }
+
+  function toggleMute() {
+    if (!activeCall) return;
+    muted = !muted;
+    muted ? activeCall.mute() : activeCall.unmute();
+    document.getElementById('btn-mute').textContent = muted ? '🔇 Unmute' : '🎙 Mute';
+    log(muted ? 'microphone muted' : 'microphone unmuted', 'info');
+  }
+
+  function toggleHold() {
+    if (!activeCall) return;
+    onHold = !onHold;
+    onHold ? activeCall.hold() : activeCall.unhold();
+    document.getElementById('btn-hold').textContent = onHold ? '▶ Unhold' : '⏸ Hold';
+    log(onHold ? 'call on hold' : 'call resumed', 'info');
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     Dial-pad
+  ═══════════════════════════════════════════════════════════════ */
+  function dialKey(k) {
+    const el = document.getElementById('destination');
+    el.value += k;
+    if (activeCall) { activeCall.dtmf(k); log(`DTMF: ${k}`, 'info'); }
+  }
+
+  function clearDial() {
+    const el = document.getElementById('destination');
+    el.value = el.value.slice(0, -1);
+  }
+
+  log('SDK ready · waiting for connection…', 'info');
+  </script>
+</body>
+</html>
